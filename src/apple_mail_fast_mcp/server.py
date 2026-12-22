@@ -2803,12 +2803,20 @@ def _build_draft_send_summary(
     bcc: list[str] | None,
     subject: str | None,
     body: str,
+    attachment_paths: list[str] | list[Path] | None = None,
+    from_account: str | None = None,
 ) -> str:
-    """Confirmation summary when create_draft / update_draft is sending."""
+    """Confirmation summary when create_draft / update_draft is sending.
+
+    Shows everything that changes what is sent: the full body, each
+    attachment path and the sending account (#477).
+    """
     verb = {"reply": "Send this reply?", "forward": "Forward this message?"}.get(
         seed_kind, "Send this email?"
     )
     lines: list[str] = []
+    if from_account:
+        lines.append(f"From account: {from_account}")
     if to:
         lines.append(f"To: {', '.join(to)}")
     if cc:
@@ -2817,9 +2825,11 @@ def _build_draft_send_summary(
         lines.append(f"BCC: {', '.join(bcc)}")
     if subject:
         lines.append(f"Subject: {subject}")
+    if attachment_paths:
+        lines.append(f"Attachments ({len(attachment_paths)}):")
+        lines.extend(f"  {p}" for p in attachment_paths)
     if body:
-        preview = body[:200] + "..." if len(body) > 200 else body
-        lines.append(f"\n{preview}")
+        lines.append(f"\n{body}")
     return verb + "\n\n" + "\n".join(lines)
 
 
@@ -3196,6 +3206,7 @@ async def create_draft(
             all_recipients = (to or []) + (cc or []) + (bcc or [])
             summary = _build_draft_send_summary(
                 seed_kind, to, cc, bcc, subject, body,
+                attachment_paths=attachment_paths, from_account=from_account,
             )
             gate_err = await _run_send_now_gates(
                 operation="create_draft",
@@ -3392,6 +3403,7 @@ async def update_draft(
             summary = _build_draft_send_summary(
                 seed_kind, final_to, final_cc, final_bcc, final_subject,
                 final_body or "",
+                attachment_paths=final_attachments, from_account=from_account,
             )
             # validate_recipient_shape stays False — recipients came from
             # existing draft state, not fresh caller input. (#175 + #192)
